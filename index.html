@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>AI Task Queue Dashboard</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; max-width: 900px; margin: 32px auto; padding: 0 16px; }
+    h1 { color: #38bdf8; }
+    .card { background: #1e293b; padding: 16px; border-radius: 10px; margin-bottom: 20px; }
+    select, textarea, button { width: 100%; margin-top: 8px; padding: 10px; border-radius: 6px; border: 1px solid #334155; background: #0f172a; color: #f8fafc; box-sizing: border-box; }
+    button { background: #38bdf8; color: #0f172a; font-weight: 700; cursor: pointer; border: none; }
+    button:hover { background: #0ea5e9; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th, td { text-align: left; padding: 10px; border-bottom: 1px solid #334155; vertical-align: top; }
+    .badge { padding: 3px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; }
+    .COMPLETED { background: #166534; color: #bbf7d0; }
+    .PENDING, .RETRY_SCHEDULED { background: #854d0e; color: #fef08a; }
+    .RUNNING { background: #1d4ed8; color: #bfdbfe; }
+    .DEAD_LETTER, .FAILED { background: #991b1b; color: #fecaca; }
+  </style>
+</head>
+<body>
+  <h1>AI Task Queue &amp; Worker Dashboard</h1>
+  <div class="card">
+    <label>AI Job Type</label>
+    <select id="jobType">
+      <option value="classify_sentiment">Classify Sentiment</option>
+      <option value="summarize_text">Summarize Text</option>
+    </select>
+    <label style="display:block;margin-top:10px;">Input Text</label>
+    <textarea id="inputText" rows="3" placeholder="Type text to analyze or summarize..."></textarea>
+    <button onclick="submitJob()">Submit AI Job</button>
+  </div>
+  <div class="card">
+    <h3>Recent Jobs (auto-refreshes every 2s)</h3>
+    <table>
+      <thead><tr><th>Status</th><th>Type</th><th>Attempts</th><th>AI Result / Error</th></tr></thead>
+      <tbody id="jobsBody"></tbody>
+    </table>
+  </div>
+  <script>
+    async function submitJob() {
+      const job_type = document.getElementById("jobType").value;
+      const text = document.getElementById("inputText").value.trim();
+      if (!text) return alert("Enter some text first!");
+      await fetch("/jobs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ job_type, payload: { text } })
+      });
+      document.getElementById("inputText").value = "";
+      loadJobs();
+    }
+    async function loadJobs() {
+      const res = await fetch("/jobs?limit=20");
+      const data = await res.json();
+      const tbody = document.getElementById("jobsBody");
+      tbody.replaceChildren();
+      for (const j of data.jobs) {
+        const tr = document.createElement("tr");
+
+        const tdStatus = document.createElement("td");
+        const badge = document.createElement("span");
+        badge.className = `badge ${j.status}`;
+        badge.textContent = j.status;
+        tdStatus.appendChild(badge);
+
+        const tdType = document.createElement("td");
+        tdType.textContent = j.job_type;
+
+        const tdAttempts = document.createElement("td");
+        tdAttempts.textContent = `${j.attempts}/${j.max_attempts}`;
+
+        const tdResult = document.createElement("td");
+        const code = document.createElement("code");
+        code.textContent = j.result_json || j.last_error || "-";
+        tdResult.appendChild(code);
+
+        tr.append(tdStatus, tdType, tdAttempts, tdResult);
+        tbody.appendChild(tr);
+      }
+    }
+    loadJobs();
+    setInterval(loadJobs, 2000);
+  </script>
+</body>
+</html>
